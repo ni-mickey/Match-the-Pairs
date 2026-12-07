@@ -2,8 +2,6 @@
 
 A lightweight, browser-based memory card game built with **HTML5, CSS3, and vanilla JavaScript**. Flip cards, find all eight matching emoji pairs, and see how few moves you need.
 
-**Developed by Mickoryn.**
-
 ## Play
 
 Open **[index.html](./index.html)** in any modern web browser. No installation, build step, package manager, server, or internet connection is required.
@@ -51,8 +49,6 @@ The game is intentionally self-contained. It uses no external libraries, framewo
 - Vanilla JavaScript (ES6+)
 
 ---
-
-© 2026 Mickoryn. All rights reserved.
 
 ## Author
 
