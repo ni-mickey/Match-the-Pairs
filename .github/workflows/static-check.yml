@@ -1,0 +1,83 @@
+name: Static site checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript files
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find . -type f -name '*.js' -not -path './.git/*' -not -path '*/node_modules/*' -print0)
+      - name: Check inline JavaScript in HTML
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          import os
+
+          class ScriptParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.skip = False
+                  self.kind = ""
+                  self.buffer = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      attrs = dict(attrs)
+                      self.active = True
+                      self.skip = bool(attrs.get("src"))
+                      self.kind = attrs.get("type", "").lower()
+                      self.buffer = []
+
+              def handle_data(self, data):
+                  if self.active and not self.skip:
+                      self.buffer.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.active:
+                      if not self.skip and (not self.kind or self.kind in ("text/javascript", "application/javascript", "module")):
+                          code = "".join(self.buffer)
+                          if code.strip():
+                              self.scripts.append((self.kind, code))
+                      self.active = False
+                      self.skip = False
+                      self.buffer = []
+
+          for html_file in Path(".").rglob("*.html"):
+              if ".git" in html_file.parts or "node_modules" in html_file.parts:
+                  continue
+              parser = ScriptParser()
+              parser.feed(html_file.read_text(encoding="utf-8", errors="replace"))
+              for index, (kind, code) in enumerate(parser.scripts, start=1):
+                  suffix = ".mjs" if kind == "module" else ".js"
+                  with tempfile.NamedTemporaryFile("w", suffix=suffix, encoding="utf-8", delete=False) as temp:
+                      temp.write(code)
+                      temp_path = temp.name
+                  try:
+                      subprocess.run(["node", "--check", temp_path], check=True)
+                  except subprocess.CalledProcessError:
+                      raise SystemExit(f"Inline JavaScript syntax failed: {html_file} (script {index})")
+                  finally:
+                      os.unlink(temp_path)
+          PY
